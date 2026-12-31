@@ -268,10 +268,10 @@ export function overrideReferencesAndDefinitions(
             }));
     };
 
-    proxy.getDefinitionAtPosition = (fileName, position) =>
-        filterLocations(
-            info.languageService.getDefinitionAtPosition(fileName, position),
-        );
+    // The TS server also passes internal arguments (searchOtherFilesOnly and
+    // stopAtAlias) for cross-project navigation and renames. Forward them too.
+    proxy.getDefinitionAtPosition = (...args) =>
+        filterLocations(info.languageService.getDefinitionAtPosition(...args));
 
     proxy.getDefinitionAndBoundSpan = (fileName, position) => {
         const defaultDefinition =

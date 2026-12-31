@@ -170,6 +170,46 @@ runtime:
         asyncTestTimeoutInMs,
     );
 
+    it.each([
+        { file: "a/a.ts", name: "bar" },
+        { file: "b/b.ts", name: "foo" },
+    ])("renames only the local imported name in $file", ({ file, name }) => {
+        const config = JSON.stringify({
+            compilerOptions: { module: "commonjs" },
+            include: ["*.ts", "../lib/*.ts"],
+        });
+        server.writeFiles({
+            "a/tsconfig.json": config,
+            "b/tsconfig.json": config,
+            "lib/lib.ts": "export const foo = 1;\n",
+            "a/a.ts": 'import { foo as bar } from "../lib/lib";\nbar;\n',
+            "b/b.ts": 'import { foo } from "../lib/lib";\nfoo;\n',
+        });
+        server.configurePlugin({});
+        server.open("a/a.ts");
+        server.open("b/b.ts");
+
+        const result = server.getRenameLocations(file, `\n${name}`);
+        expect(result.info.canRename).toBe(true);
+        expect(result.locs).toEqual([
+            expect.objectContaining({
+                file: server.getPath(file),
+                locs: expect.arrayContaining([
+                    expect.objectContaining({
+                        start: { line: 1, offset: name == "bar" ? 17 : 10 },
+                        end: { line: 1, offset: name == "bar" ? 20 : 13 },
+                        ...(name == "foo" ? { prefixText: "foo as " } : {}),
+                    }),
+                    expect.objectContaining({
+                        start: { line: 2, offset: 1 },
+                        end: { line: 2, offset: 4 },
+                    }),
+                ]),
+            }),
+        ]);
+        expect(result.locs[0].locs).toHaveLength(2);
+    });
+
     describe("additional context roots", () => {
         const files = {
             "collection/bruno.json": '{ "type": "collection" }',
@@ -520,6 +560,17 @@ class TypescriptServer {
             file: filesToSearch.find((path) => this.getPath(path) == file),
             lines: highlightSpans.map(({ start }) => start.line),
         }));
+    }
+
+    getRenameLocations(relativePath: string, textBeforePosition: string) {
+        this.execute(ts.server.protocol.CommandTypes.Configure, {
+            preferences: { providePrefixAndSuffixTextForRename: true },
+        });
+
+        return this.execute(
+            ts.server.protocol.CommandTypes.Rename,
+            this.getLocationAtEndOfText(relativePath, textBeforePosition),
+        ) as ts.server.protocol.RenameResponseBody;
     }
 
     getConfigFileOfProject(relativePath: string) {

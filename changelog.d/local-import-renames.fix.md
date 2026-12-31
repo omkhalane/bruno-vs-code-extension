@@ -1,0 +1,1 @@
+- Fix renaming imported names across TypeScript projects so that only the local alias is renamed.
